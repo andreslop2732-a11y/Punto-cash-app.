@@ -1,1 +1,436 @@
-earn_money_app.html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PuntoCash: Gana Recompensas</title>
+    <!-- Carga de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Configuración de la fuente Inter -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fb;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4">
+
+    <!-- Contenedor Principal de la Aplicación -->
+    <div id="app-container" class="w-full max-w-md bg-white rounded-xl shadow-2xl p-6 transition-all duration-300">
+        <header class="text-center mb-6">
+            <h1 class="text-3xl font-bold text-gray-800 flex items-center justify-center">
+                <span class="mr-2">💰</span> PuntoCash: Gana Puntos
+            </h1>
+            <p id="user-id-display" class="text-xs text-gray-400 mt-1 truncate">ID de Usuario: Cargando...</p>
+        </header>
+
+        <!-- Sección de Estado de la Cartera -->
+        <div class="bg-indigo-600 p-5 rounded-lg text-white shadow-lg mb-6">
+            <p class="text-sm opacity-80">Saldo Acumulado (Disponible para retiro)</p>
+            <div class="flex justify-between items-center mt-1">
+                <p id="balance-display" class="text-4xl font-extrabold">$0.00</p>
+                <div class="flex items-end flex-col">
+                    <p class="text-sm opacity-80">Puntos Totales</p>
+                    <p id="points-display" class="text-2xl font-bold">0</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Botón de Acción Principal -->
+        <div id="main-action-section" class="mb-8">
+            <!-- NOTA: En una app real, este botón integraría Google AdMob/AdSense. -->
+            <button id="watch-ad-button" class="w-full py-4 bg-green-500 text-white text-xl font-semibold rounded-xl hover:bg-green-600 transition duration-150 shadow-lg shadow-green-300 active:scale-95 disabled:bg-gray-400 disabled:shadow-none" disabled>
+                Ver Anuncio ( +10 Puntos)
+            </button>
+            <p id="loading-message" class="text-center text-sm text-gray-500 mt-3 hidden">Cargando datos...</p>
+        </div>
+
+        <!-- Seccion de Canje -->
+        <div class="border-t border-gray-100 pt-6 mb-8">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4">Canje de Recompensas</h2>
+            
+            <div class="space-y-3">
+                <!-- Opción de Canje 1 -->
+                <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200">
+                    <div>
+                        <p class="font-medium text-gray-800">Canjear $1.00 USD</p>
+                        <p class="text-sm text-gray-500">Mínimo de puntos: 1000</p>
+                    </div>
+                    <button id="redeem-1-button" data-points="1000" data-value="1.00" class="px-4 py-2 bg-yellow-500 text-white font-semibold rounded-full text-sm hover:bg-yellow-600 disabled:bg-gray-400 active:scale-95" disabled>
+                        Canjear
+                    </button>
+                </div>
+
+                <!-- Opción de Canje 2 -->
+                <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200">
+                    <div>
+                        <p class="font-medium text-gray-800">Canjear $5.00 USD</p>
+                        <p class="text-sm text-gray-500">Mínimo de puntos: 5000</p>
+                    </div>
+                    <button id="redeem-5-button" data-points="5000" data-value="5.00" class="px-4 py-2 bg-yellow-500 text-white font-semibold rounded-full text-sm hover:bg-yellow-600 disabled:bg-gray-400 active:scale-95" disabled>
+                        Canjear
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Sección de Historial de Transacciones (NUEVA) -->
+        <div class="border-t border-gray-100 pt-6">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4">Historial de Transacciones</h2>
+            <div id="transactions-list" class="space-y-2 max-h-60 overflow-y-auto">
+                <!-- Las transacciones se cargarán aquí -->
+                <p class="text-center text-gray-500" id="empty-history">No hay transacciones todavía.</p>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Modales para mensajes (Reemplazan a alert() y confirm()) -->
+    <div id="modal-container" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white rounded-xl p-6 w-full max-w-sm shadow-2xl">
+            <h3 id="modal-title" class="text-xl font-bold mb-3 text-gray-800">Mensaje</h3>
+            <p id="modal-content" class="text-gray-600 mb-6"></p>
+            <div id="modal-actions" class="flex justify-end space-x-3">
+                <button id="modal-confirm" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition duration-150 hidden">Confirmar</button>
+                <button id="modal-close" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 transition duration-150">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, doc, setDoc, onSnapshot, addDoc, collection, query, orderBy, getDoc, 
+            setLogLevel, limit 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Establecer nivel de log (Opcional pero útil para debugging de Firestore)
+        setLogLevel('Debug');
+
+        // --- Configuración e Inicialización de Firebase (OBLIGATORIO) ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let app;
+        let db;
+        let auth;
+        let userId = null;
+        let isAuthReady = false;
+
+        // Estado local de la aplicación
+        let userPoints = 0;
+        let userBalance = 0.00;
+
+        // Elementos del DOM
+        const pointsDisplay = document.getElementById('points-display');
+        const balanceDisplay = document.getElementById('balance-display');
+        const watchAdButton = document.getElementById('watch-ad-button');
+        const redeem1Button = document.getElementById('redeem-1-button');
+        const redeem5Button = document.getElementById('redeem-5-button');
+        const loadingMessage = document.getElementById('loading-message');
+        const userIdDisplay = document.getElementById('user-id-display');
+        const transactionsList = document.getElementById('transactions-list');
+        const emptyHistoryMessage = document.getElementById('empty-history');
+
+        // Referencias a Modales
+        const modalContainer = document.getElementById('modal-container');
+        const modalTitle = document.getElementById('modal-title');
+        const modalContent = document.getElementById('modal-content');
+        const modalClose = document.getElementById('modal-close');
+
+        // Función personalizada para mostrar mensajes (en lugar de alert)
+        function showModal(title, content) {
+            modalTitle.textContent = title;
+            modalContent.textContent = content;
+            modalContainer.classList.remove('hidden');
+        }
+
+        // Cierra el modal de mensajes
+        modalClose.addEventListener('click', () => {
+            modalContainer.classList.add('hidden');
+        });
+
+        // ------------------------------------------
+        // 1. LÓGICA DE FIREBASE Y AUTENTICACIÓN
+        // ------------------------------------------
+
+        async function initializeFirebase() {
+            try {
+                if (Object.keys(firebaseConfig).length === 0) {
+                    showModal("Error de Configuración", "La configuración de Firebase no está disponible.");
+                    return;
+                }
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                loadingMessage.classList.remove('hidden');
+                watchAdButton.disabled = true;
+
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+            } catch (error) {
+                console.error("Error al inicializar Firebase o autenticar:", error);
+                showModal("Error Crítico", `No se pudo iniciar la aplicación. ${error.message}`);
+            }
+        }
+
+        // Listener de cambios en el estado de autenticación
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                userId = user.uid;
+                userIdDisplay.textContent = `ID de Usuario: ${userId}`;
+                isAuthReady = true;
+                loadingMessage.classList.add('hidden');
+                watchAdButton.disabled = false;
+                
+                if (db) {
+                    setupDataListeners();
+                }
+            } else {
+                userId = null;
+                userIdDisplay.textContent = 'ID de Usuario: Desconectado';
+                isAuthReady = false;
+                watchAdButton.disabled = true;
+                loadingMessage.classList.add('hidden');
+            }
+        });
+
+        // ------------------------------------------
+        // 2. LÓGICA DE DATOS Y PERSISTENCIA (FIRESTORE)
+        // ------------------------------------------
+
+        // Ruta del documento de la cartera del usuario (Privado: /artifacts/{appId}/users/{userId}/user_data/wallet)
+        const getUserWalletDocRef = (uid) => {
+            return doc(db, 
+                'artifacts', appId, 
+                'users', uid, 
+                'user_data', 'wallet'
+            );
+        };
+        
+        // Ruta de la colección de transacciones del usuario (Privado: /artifacts/{appId}/users/{userId}/transactions)
+        const getTransactionsCollectionRef = (uid) => {
+            return collection(db, 
+                'artifacts', appId, 
+                'users', uid, 
+                'transactions'
+            );
+        };
+        
+        // Configura los listeners de datos: cartera y historial
+        async function setupDataListeners() {
+            if (!db || !userId) return;
+
+            const userDocRef = getUserWalletDocRef(userId);
+            const transactionsColRef = getTransactionsCollectionRef(userId);
+            
+            // 2.1. Inicializar los datos del monedero si no existen
+            const initializeUserData = async () => {
+                try {
+                    const docSnap = await getDoc(userDocRef);
+                    if (!docSnap.exists()) {
+                        await setDoc(userDocRef, { 
+                            points: 0, 
+                            balance: 0.00
+                        });
+                        console.log("Datos de monedero inicializados.");
+                    }
+                } catch (error) {
+                    console.error("Error al inicializar datos del monedero:", error);
+                }
+            };
+            
+            await initializeUserData();
+            
+            // 2.2. Listener en tiempo real para el monedero (Puntos y Saldo)
+            onSnapshot(userDocRef, (doc) => {
+                if (doc.exists()) {
+                    const data = doc.data();
+                    userPoints = data.points || 0;
+                    userBalance = data.balance || 0.00;
+                    
+                    pointsDisplay.textContent = userPoints.toLocaleString();
+                    balanceDisplay.textContent = `$${userBalance.toFixed(2)}`;
+                    
+                    updateRedeemButtons();
+                }
+            }, (error) => {
+                console.error("Error en la escucha del monedero:", error);
+            });
+            
+            // 2.3. Listener en tiempo real para el historial de transacciones
+            const q = query(transactionsColRef); // No usamos orderBy, ordenamos en memoria
+            
+            onSnapshot(q, (snapshot) => {
+                const transactions = [];
+                snapshot.forEach(doc => {
+                    transactions.push(doc.data());
+                });
+                
+                // Ordenar por fecha de forma descendente (más reciente primero) en el cliente
+                transactions.sort((a, b) => {
+                    const dateA = a.timestamp && typeof a.timestamp.toDate === 'function' ? a.timestamp.toDate() : new Date(0);
+                    const dateB = b.timestamp && typeof b.timestamp.toDate === 'function' ? b.timestamp.toDate() : new Date(0);
+                    return dateB - dateA;
+                });
+                
+                renderTransactions(transactions);
+            }, (error) => {
+                console.error("Error en la escucha de transacciones:", error);
+            });
+        }
+        
+        // ------------------------------------------
+        // 3. LÓGICA DE INTERACCIÓN Y RENDERIZADO
+        // ------------------------------------------
+        
+        // Formato para la fecha de la transacción
+        const dateFormatter = new Intl.DateTimeFormat('es-ES', { 
+            hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' 
+        });
+
+        // Renderiza el historial de transacciones en la UI
+        function renderTransactions(transactions) {
+            transactionsList.innerHTML = ''; // Limpiar lista
+            
+            if (transactions.length === 0) {
+                transactionsList.innerHTML = '<p class="text-center text-gray-500" id="empty-history">No hay transacciones todavía.</p>';
+                return;
+            }
+            
+            transactions.forEach(tx => {
+                const isEarn = tx.type === 'earn';
+                const sign = isEarn ? '+' : '-';
+                const color = isEarn ? 'text-green-600 bg-green-100' : 'text-yellow-600 bg-yellow-100';
+                const icon = isEarn ? '⬆️' : '⬇️'; // Icono para indicar flujo
+
+                const element = document.createElement('div');
+                element.className = "flex justify-between items-center p-3 rounded-lg border-b border-gray-100 hover:bg-gray-50 transition";
+                element.innerHTML = `
+                    <div class="flex items-center">
+                        <span class="mr-3 text-xl">${icon}</span>
+                        <div class="flex flex-col">
+                            <p class="font-medium text-gray-800">${tx.description}</p>
+                            <p class="text-xs text-gray-400">${dateFormatter.format(tx.timestamp.toDate())}</p>
+                        </div>
+                    </div>
+                    <div class="font-bold text-sm px-3 py-1 rounded-full ${color}">
+                        ${sign}${tx.points} Puntos
+                    </div>
+                `;
+                transactionsList.appendChild(element);
+            });
+        }
+        
+        // Actualiza el estado de los botones de canje
+        function updateRedeemButtons() {
+            [redeem1Button, redeem5Button].forEach(button => {
+                const requiredPoints = parseInt(button.dataset.points);
+                button.disabled = userPoints < requiredPoints;
+            });
+        }
+
+        // Lógica para simular "Ver Anuncio"
+        async function watchAdAndEarn() {
+            if (!isAuthReady || !userId) {
+                showModal("Error", "La aplicación no está lista o no estás conectado.");
+                return;
+            }
+
+            watchAdButton.disabled = true;
+            watchAdButton.textContent = 'Cargando Anuncio...';
+            // Simulación de espera y confirmación del anuncio
+            await new Promise(resolve => setTimeout(resolve, 1500)); 
+
+            const pointsToAdd = 10;
+
+            try {
+                const userDocRef = getUserWalletDocRef(userId);
+                const transactionsColRef = getTransactionsCollectionRef(userId);
+
+                // 1. Actualizar puntos del monedero (usando el valor actual + puntos a sumar)
+                const newUserPoints = userPoints + pointsToAdd;
+
+                await setDoc(userDocRef, {
+                    points: newUserPoints,
+                }, { merge: true });
+                
+                // 2. Registrar la transacción en el historial
+                await addDoc(transactionsColRef, {
+                    type: 'earn',
+                    points: pointsToAdd,
+                    description: 'Puntos por ver anuncio',
+                    timestamp: new Date()
+                });
+
+            } catch (error) {
+                console.error("Error al añadir puntos y registrar transacción:", error);
+                showModal("Error de Guardado", "No se pudieron añadir los puntos. Inténtalo de nuevo.");
+            } finally {
+                watchAdButton.textContent = 'Ver Anuncio ( +10 Puntos)';
+                watchAdButton.disabled = false;
+            }
+        }
+
+        // Lógica para Canjear Recompensa
+        async function redeemReward(requiredPoints, cashValue) {
+            if (!isAuthReady || !userId) return;
+
+            if (userPoints < requiredPoints) {
+                showModal("Puntos Insuficientes", `Necesitas ${requiredPoints} puntos para canjear $${cashValue.toFixed(2)}.`);
+                return;
+            }
+
+            watchAdButton.disabled = true;
+            [redeem1Button, redeem5Button].forEach(b => b.disabled = true);
+            
+            try {
+                const userDocRef = getUserWalletDocRef(userId);
+                const transactionsColRef = getTransactionsCollectionRef(userId);
+                
+                const newUserPoints = userPoints - requiredPoints;
+                const newBalance = userBalance + cashValue;
+                
+                // 1. Actualizar puntos y saldo en Firestore
+                await setDoc(userDocRef, {
+                    points: newUserPoints,
+                    balance: newBalance,
+                }, { merge: true });
+
+                // 2. Registrar la transacción de canje
+                await addDoc(transactionsColRef, {
+                    type: 'redeem',
+                    points: requiredPoints,
+                    description: `Canje por $${cashValue.toFixed(2)} USD`,
+                    timestamp: new Date()
+                });
+
+                showModal("¡Canje Exitoso!", `Has canjeado ${requiredPoints} puntos por $${cashValue.toFixed(2)}. Tu nuevo saldo es $${newBalance.toFixed(2)}.`);
+                
+            } catch (error) {
+                console.error("Error al canjear la recompensa:", error);
+                showModal("Error de Transacción", "Ocurrió un error al procesar el canje.");
+            } finally {
+                watchAdButton.disabled = false;
+                updateRedeemButtons();
+            }
+        }
+        
+        // --- Asignación de Eventos ---
+        watchAdButton.addEventListener('click', watchAdAndEarn);
+
+        redeem1Button.addEventListener('click', () => {
+            const requiredPoints = parseInt(redeem1Button.dataset.points);
+            const cashValue = parseFloat(redeem1Button.dataset.value);
+            redeemRew
